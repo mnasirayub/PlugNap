@@ -56,7 +56,8 @@ function Read-Request($Pipe) {
 }
 
 $clock = [Diagnostics.Stopwatch]::StartNew()
-$guard = [Guard]::new([HpLaptop]::new(), [RegistryStore]::new($key), { $clock.ElapsedMilliseconds })
+$guard = New-Guard (Get-Laptop) ([RegistryStore]::new($key)) { $clock.ElapsedMilliseconds }
+$marked = $false
 $lastState = ''
 $nextTick = 0
 $ticks = 0
@@ -72,9 +73,9 @@ try { while ($true) {
             if ($ticks++ % 20 -eq 1) { [GC]::Collect() }   # keeps memory small; about every 5 minutes
         }
         if ($guard.State -ne $lastState) { $lastState = $guard.State
-            if ($lastState -in 'Holding', 'Draining') { Set-ItemProperty $key EverHeld 1 -Type DWord }   # tells the uninstaller to be strict
             Write-Log "state $lastState, limit $($guard.Limit)%"
         }
+        if (-not $marked -and ($guard.Touched -or $guard.State -in 'Holding', 'Draining')) { Set-ItemProperty $key EverHeld 1 -Type DWord; $marked = $true }   # tells the uninstaller to be strict
         if ($guard.TickSoon) { $nextTick = [Math]::Min($nextTick, $clock.ElapsedMilliseconds + 2000) }
 
         if ($null -eq $pipe) { $pipe = New-Pipe; $connect = $pipe.BeginWaitForConnection($null, $null) }

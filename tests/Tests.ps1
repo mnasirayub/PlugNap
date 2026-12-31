@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 . $Core
 
 class FakeLaptop {
-    $B; [string]$Mode = 'Normal'; [bool]$Supported = $true; [bool]$IgnoresInhibit; [bool]$RejectsWrites; [bool]$BatteryFails; [bool]$Plugged = $true; [bool]$RejectsDrain; [int]$Drains
+    [string]$Kind = 'switch'; $B; [string]$Mode = 'Normal'; [bool]$Supported = $true; [bool]$IgnoresInhibit; [bool]$RejectsWrites; [bool]$BatteryFails; [bool]$Plugged = $true; [bool]$RejectsDrain; [int]$Drains
     $Writes = [System.Collections.ArrayList]@()
     FakeLaptop() { $this.B = [pscustomobject]@{ Present = $true; OnAc = $true; Charging = $true; Percent = 80; FullMwh = 60000 } }
     [string] ReadMode() { if ($this.Supported) { return $this.Mode } return 'Unknown' }
@@ -22,12 +22,22 @@ class FakeLaptop {
     }
     [object] ReadBattery() { if ($this.BatteryFails) { throw 'no battery' } return $this.B.PSObject.Copy() }   # a snapshot, like the real one
 }
+# A laptop whose firmware keeps the limit by itself.
+class FakeLimitLaptop {
+    [string]$Kind = 'limit'; [int[]]$Levels = @(60, 80, 100); $B; [int]$Set = 100; [int]$SetStart = 0; [bool]$Readable = $true; [bool]$Refuses; [bool]$Works = $true; [int]$Applies
+    FakeLimitLaptop() { $this.B = [pscustomobject]@{ Present = $true; OnAc = $true; Charging = $true; Percent = 70; FullMwh = 60000 } }
+    [bool] Ready() { return $this.Works }
+    [int] ReadLimit() { if ($this.Readable) { return $this.Set } return -1 }
+    [bool] Apply([int]$l, [int]$s) { $this.Applies++; if ($this.Refuses) { return $false } $this.Set = $l; $this.SetStart = $s; return $true }
+    [object] ReadBattery() { return $this.B.PSObject.Copy() }
+}
 class MemoryStore {
     [int]$Limit = 95; $Start; [bool]$Enabled = $true; [bool]$UseBattery
     [object] Load() { return [pscustomobject]@{ Limit = $this.Limit; Start = $this.Start; Enabled = $this.Enabled; UseBattery = $this.UseBattery } }
     [void] Save([int]$l, [int]$s, [bool]$e, [bool]$u) { $this.UseBattery = $u; $this.Limit = $l; $this.Start = $s; $this.Enabled = $e }
 }
-function Start-Guard { $script:g = [Guard]::new($hw, $store, { $script:now }) }
+function Start-Guard { $script:g = New-Guard $hw $store { $script:now } }
+function Use-Limit([int[]]$Levels = @(60, 80, 100)) { $script:hw = [FakeLimitLaptop]::new(); $hw.Levels = $Levels; Start-Guard }
 function TickAt([int[]]$Percent) { foreach ($p in $Percent) { $hw.B.Percent = $p; $script:now += 15000; $g.Tick() } }
 # Limit 80, start 60, battery use on, someone signed in.
 function Use-Battery { $null = $g.SetLimit(80); $null = $g.SetStart(60); $g.SetUseBattery($true); $g.Contact() }
@@ -64,7 +74,7 @@ $tests = [ordered]@{
     'fault clears when it works again' = { $hw.RejectsWrites = $true; TickAt 95, 95, 95; $hw.RejectsWrites = $false; TickAt 95, 95; Eq Holding $g.State }
     'on battery nothing is inhibited' = { $hw.B.OnAc = $false; $hw.B.Charging = $false; TickAt 97; Eq 0 $hw.Writes.Count }
     'hold is released when low on battery' = { TickAt 95; $hw.B.OnAc = $false; TickAt 70; Eq Normal $hw.Mode }
-    'request: status' = { TickAt 95; Eq 'OK limit=95 start=90 enabled=1 usebattery=0 fullonce=0 state=Holding percent=95 ac=1 charging=1' (Invoke-Request 'STATUS' $g) }
+    'request: status' = { TickAt 95; Eq 'OK limit=95 start=90 enabled=1 usebattery=0 fullonce=0 state=Holding percent=95 ac=1 charging=1 control=switch' (Invoke-Request 'STATUS' $g) }
     'request: limit applies at once' = { TickAt 85; $null = Invoke-Request 'LIMIT 80' $g; Eq Inhibited $hw.Mode }
     'request: switches' = { $null = Invoke-Request 'ENABLED 0' $g; $null = Invoke-Request 'FULLONCE 1' $g; Eq $false $store.Enabled; Eq $true $g.FullOnce }
     'request: garbage is refused' = {
@@ -73,7 +83,7 @@ $tests = [ordered]@{
     'status reply round-trips' = { $s = ConvertFrom-Status (Invoke-Request 'STATUS' $g); Eq 95 $s.Limit; Eq $true $s.Enabled; Eq $true ($null -eq (ConvertFrom-Status 'ERR')) }
     'health is full over design' = { Eq 86 (Get-HealthPercent 60445 70070); Eq -1 (Get-HealthPercent 60445 0); Eq 100 (Get-HealthPercent 72000 70070) }
     'text: charging, holding, fault, not running' = {
-        $s = ConvertFrom-Status 'OK limit=80 start=75 enabled=1 usebattery=0 fullonce=0 state=Normal percent=70 ac=1 charging=1'
+        $s = ConvertFrom-Status 'OK limit=80 start=75 enabled=1 usebattery=0 fullonce=0 state=Normal percent=70 ac=1 charging=1 control=switch'
         Eq 'Charging. Stops at 80%.' (Get-StatusText $hw.B $s)
         $s.State = 'Holding'; Eq 'Not charging. Starts again at 75%.' (Get-StatusText $hw.B $s)
         $s.State = 'Fault'; Eq 'Charging did not stop. Unplug the charger.' (Get-StatusText $hw.B $s)
@@ -96,7 +106,7 @@ $tests['uninstall: restores, and refuses when unsure'] = {
     $hw.Mode = 'Inhibited'; $hw.RejectsWrites = $true; Eq $false (Restore-Charging $hw $true 0)
     $hw.Supported = $false; Eq $false (Restore-Charging $hw $true 0); Eq $true (Restore-Charging $hw $false 0) }
 $tests['icon follows the battery'] = {
-    $s = ConvertFrom-Status 'OK limit=95 start=90 enabled=1 usebattery=0 fullonce=0 state=Normal percent=80 ac=1 charging=1'; $b = $hw.B
+    $s = ConvertFrom-Status 'OK limit=95 start=90 enabled=1 usebattery=0 fullonce=0 state=Normal percent=80 ac=1 charging=1 control=switch'; $b = $hw.B
     Eq bolt (Get-StatusLook $b $s).Icon; $b.Charging = $false; Eq battery-full (Get-StatusLook $b $s).Icon
     $b.OnAc = $false; Eq battery-full (Get-StatusLook $b $s).Icon; $b.Percent = 10; Eq battery-low (Get-StatusLook $b $s).Icon
     $s.State = 'Fault'; Eq warning (Get-StatusLook $b $s).Icon; Eq $true (Get-StatusLook $b $null).Warn }
@@ -158,8 +168,31 @@ $tests['battery use: a late "no charger" report is not a failure'] = {
 $tests['battery use: charger still reported after 30 seconds is a failure'] = { Use-Battery; Go 80, 80; $hw.B.OnAc = $true; Go 80, 80, 80; Eq 2 $hw.Drains }
 $tests['battery use: a late "charger is back" report does not end the pause'] = { Use-Battery; Go 80, 80; $null = Invoke-Request 'REST' $g; $hw.B.OnAc = $false; $script:now += 20000; $g.Tick(); Eq Inhibited $hw.Mode }
 $tests['firmware commands only on tested boards'] = {
-    Eq $true (Test-Board '8E5C'); Eq $true (Test-Board ' 8e5c ')
+    foreach ($b in '8E5C', ' 8e5c ', '8C15', '8C17', '8E3B') { Eq $true (Test-Board $b) }
     foreach ($b in '8E5D', '8E5C1', '', $null) { Eq $false (Test-Board $b) } }
+$tests['firmware limit: set once, then left alone'] = { Use-Limit; TickAt 70, 75, 80; Eq 80 $hw.Set; Eq 1 $hw.Applies; $null = $g.SetLimit(60); TickAt 70, 70; Eq 60 $hw.Set; Eq 60 $store.Limit; Eq 2 $hw.Applies }
+$tests['firmware limit: takes the nearest level below the wish'] = { Use-Limit; TickAt 70; Eq 80 $g.Limit; $null = $g.SetLimit(79); Eq 60 $g.Limit; $null = $g.SetLimit(55); Eq 60 $g.Limit; Eq $false $g.SetLimit(49); Use-Limit 80, 100; $null = $g.SetLimit(60); Eq 80 $g.Limit }
+$tests['firmware limit: free levels with a start level'] = {
+    Use-Limit @(); $null = $g.SetLimit(85); $script:now += 5000; $null = $g.SetStart(70); Eq 85 $hw.Set; Eq 70 $hw.SetStart
+    $script:now += 5000; $null = $g.SetLimit(50); Eq 55 $hw.Set; Eq 50 $hw.SetStart; Eq 50 $g.Start }
+$tests['firmware limit: shows that it is reached'] = {
+    Use-Limit; $null = $g.SetLimit(80); $hw.B.Charging = $false; TickAt 80; Eq Holding $g.State
+    $s = ConvertFrom-Status (Invoke-Request 'STATUS' $g); Eq '60,80,100' $s.Control; Eq 'Not charging. The limit is reached.' (Get-StatusText $s.Battery $s) }
+$tests['firmware limit: put back when another tool changes it'] = { Use-Limit; $null = $g.SetLimit(80); $hw.Set = 100; TickAt 70; Eq 80 $hw.Set }
+$tests['firmware limit: unreadable limit is set again after sleep only'] = {
+    Use-Limit; $hw.Readable = $false; TickAt 70; $n = $hw.Applies; TickAt 70, 71; Eq $n $hw.Applies; $script:now += 600000; TickAt 71; Eq ($n + 1) $hw.Applies; TickAt 71; Eq ($n + 1) $hw.Applies }
+$tests['firmware limit: a refusing laptop is asked three times only'] = { Use-Limit; $hw.Refuses = $true; TickAt 70, 70, 70, 70, 70, 70; Eq 3 $hw.Applies; Eq Unsupported $g.State }
+$tests['firmware limit: warns when charging goes on above it'] = { Use-Limit; $null = $g.SetLimit(80); TickAt 82, 82, 82, 82, 82; Eq Normal $g.State; TickAt 83, 84, 85, 86; Eq Fault $g.State }
+$tests['firmware limit: off means full charge'] = { Use-Limit; $null = $g.SetLimit(80); $script:now += 5000; $g.SetEnabled($false); Eq 100 $hw.Set; Eq Off $g.State }
+$tests['firmware limit: full once, then back'] = { Use-Limit; $null = $g.SetLimit(80); $script:now += 5000; $g.SetFullOnce($true); Eq 100 $hw.Set; TickAt 90; Eq 100 $hw.Set; TickAt 100; Eq 80 $hw.Set; Eq $false $g.FullOnce }
+$tests['firmware limit: full once ends when unplugged'] = { Use-Limit; $null = $g.SetLimit(80); $script:now += 5000; $g.SetFullOnce($true); TickAt 90; $hw.B.OnAc = $false; TickAt 89; Eq 80 $hw.Set }
+$tests['firmware limit: stays when the guard stops'] = { Use-Limit; TickAt 70; $g.Release(); Eq 80 $hw.Set }
+$tests['firmware limit: battery use is not offered'] = { Use-Limit; $g.SetUseBattery($true); Eq $false $g.UseBattery }
+$tests['firmware limit: untouched while the interface is missing'] = { Use-Limit; $hw.Works = $false; TickAt 99; Eq 0 $hw.Applies; Eq Unsupported $g.State; Eq $false $g.Touched }
+$tests['firmware limit: uninstall removes it'] = {
+    Use-Limit; $hw.Set = 80; Eq $true (Restore-Limit $hw $true 0); Eq 100 $hw.Set
+    $hw.Set = 80; $hw.Refuses = $true; Eq $false (Restore-Limit $hw $true 0); $hw.Works = $false; Eq $true (Restore-Limit $hw $false 0) }
+$tests['pausing laptops report the switch'] = { Eq switch (ConvertFrom-Status (Invoke-Request 'STATUS' $g)).Control }
 $fail = 0
 foreach ($t in $tests.GetEnumerator()) {
     try { $script:hw = [FakeLaptop]::new(); $script:store = [MemoryStore]::new(); $script:now = 1000000; Start-Guard; . $t.Value }

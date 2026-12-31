@@ -6,8 +6,8 @@ function Send-Request([string]$Line) {
         $pipe.Connect(400)
         $bytes = [Text.Encoding]::ASCII.GetBytes("$Line`n")
         $pipe.Write($bytes, 0, $bytes.Length)
-        $buffer = New-Object byte[] 128
-        $read = $pipe.ReadAsync($buffer, 0, 128)
+        $buffer = New-Object byte[] 256
+        $read = $pipe.ReadAsync($buffer, 0, 256)
         if ($read.Wait(3000)) { ConvertFrom-Status ([Text.Encoding]::ASCII.GetString($buffer, 0, $read.Result).Trim()) }
     } catch { $null } finally { $pipe.Dispose() }
 }

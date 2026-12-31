@@ -1,6 +1,9 @@
-# HP firmware and battery access. Only three payloads exist here: normal charging, pause charging and run from battery.
+# Firmware and battery access for each supported brand.
+
+# HP: the app itself pauses and resumes charging. Only three payloads exist: normal, pause and run from battery.
 
 class HpLaptop {
+    [string]$Kind = 'switch'
     hidden $Port
     hidden [string]$Board
 
@@ -45,6 +48,115 @@ class HpLaptop {
     }
 
     [object] ReadBattery() { return Read-Battery }
+}
+
+# The brands below keep the limit in their firmware: Ready, ReadLimit (-1 when it cannot be read) and Apply(limit, start).
+class LimitLaptop {
+    [string]$Kind = 'limit'
+    [int[]]$Levels = @()             # empty: any level, with a start level
+    [bool] Ready() { return $false }
+    [int] ReadLimit() { return -1 }
+    [bool] Apply([int]$limit, [int]$start) { return $false }
+    [object] ReadBattery() { return Read-Battery }
+    hidden [object] First([string]$namespace, [string]$class) {
+        $found = Get-CimInstance -Namespace $namespace -ClassName $class -OperationTimeoutSec 10 -ErrorAction Stop | Select-Object -First 1
+        if ($null -eq $found) { throw "$class not found" }
+        return $found
+    }
+}
+
+# ASUS: the charge limit device of the ASUS firmware interface, as used by Linux (asus-wmi) and G-Helper.
+# Many models accept only these three levels, and none can report the current one.
+class AsusLaptop : LimitLaptop {
+    hidden [uint32]$Device = 0x00120057
+    hidden [bool]$Found
+    AsusLaptop() { $this.Levels = 60, 80, 100 }
+    [bool] Ready() {
+        if ($this.Found) { return $true }
+        try {
+            $r = Invoke-CimMethod -InputObject $this.First('root/wmi', 'AsusAtkWmi_WMNB') -MethodName DSTS -Arguments @{ Device_ID = $this.Device } -OperationTimeoutSec 10 -ErrorAction Stop
+            # Bit 16 says that this laptop has the device.
+            foreach ($p in $r.PSObject.Properties) { if ($p.Name -notin 'ReturnValue', 'PSComputerName' -and $p.Value -is [uint32] -and ($p.Value -band 0x10000)) { $this.Found = $true } }
+        } catch { }
+        return $this.Found
+    }
+    [bool] Apply([int]$limit, [int]$start) {
+        if ($limit -notin $this.Levels) { return $false }
+        try {
+            $r = Invoke-CimMethod -InputObject $this.First('root/wmi', 'AsusAtkWmi_WMNB') -MethodName DEVS -Arguments @{ Device_ID = $this.Device; Control_status = [uint32]$limit } -OperationTimeoutSec 10 -ErrorAction Stop
+            return $r.result -eq 1
+        } catch { return $false }
+    }
+}
+
+# Acer: the battery health mode, a fixed 80%. Mask 1 only: mask 2 would start a calibration cycle.
+class AcerLaptop : LimitLaptop {
+    AcerLaptop() { $this.Levels = 80, 100 }
+    hidden [object] Status() {
+        return Invoke-CimMethod -InputObject $this.First('root/wmi', 'BatteryControl') -MethodName GetBatteryHealthControlStatus -Arguments @{
+            uBatteryNo = [byte]1; uFunctionQuery = [byte]1; uReserved = [byte[]](0, 0) } -OperationTimeoutSec 10 -ErrorAction Stop
+    }
+    [bool] Ready() { try { return [bool]($this.Status().uFunctionList -band 1) } catch { return $false } }
+    [int] ReadLimit() { try { return $(if ($this.Status().uFunctionStatus[0] -gt 0) { 80 } else { 100 }) } catch { return -1 } }
+    [bool] Apply([int]$limit, [int]$start) {
+        if ($limit -notin $this.Levels) { return $false }
+        try {
+            $null = Invoke-CimMethod -InputObject $this.First('root/wmi', 'BatteryControl') -MethodName SetBatteryHealthControl -Arguments @{
+                uBatteryNo = [byte]1; uFunctionMask = [byte]1; uFunctionStatus = [byte]($limit -lt 100); uReservedIn = [byte[]](0, 0, 0, 0, 0) } -OperationTimeoutSec 10 -ErrorAction Stop
+        } catch { return $false }
+        return $this.ReadLimit() -eq $limit
+    }
+}
+
+# Dell business models: the BIOS charge settings. A BIOS password makes them read-only; the app never asks for it.
+class DellLaptop : LimitLaptop {
+    hidden [string]$Space = 'root/dcim/sysman/biosattributes'
+    hidden [object] Setting([string]$class, [string]$name) {
+        return Get-CimInstance -Namespace $this.Space -ClassName $class -Filter "AttributeName='$name'" -OperationTimeoutSec 10 -ErrorAction Stop | Select-Object -First 1
+    }
+    [bool] Ready() {
+        try {
+            $modes = $this.Setting('EnumerationAttribute', 'PrimaryBattChargeCfg').PossibleValue
+            return $modes -contains 'Custom' -and $modes -contains 'Adaptive' -and $null -ne $this.Setting('IntegerAttribute', 'CustomChargeStart') -and $null -ne $this.Setting('IntegerAttribute', 'CustomChargeStop')
+        } catch { return $false }
+    }
+    [int] ReadLimit() {
+        try {
+            if ($this.Setting('EnumerationAttribute', 'PrimaryBattChargeCfg').CurrentValue -ne 'Custom') { return 100 }
+            return [int]$this.Setting('IntegerAttribute', 'CustomChargeStop').CurrentValue
+        } catch { return -1 }
+    }
+    # Writes only what differs, to spare the BIOS memory.
+    hidden [void] Change([string]$class, [string]$name, [string]$value) {
+        if ("$($this.Setting($class, $name).CurrentValue)" -eq $value) { return }
+        $r = Invoke-CimMethod -InputObject $this.First($this.Space, 'BIOSAttributeInterface') -MethodName SetAttribute -Arguments @{
+            SecType = [uint32]0; SecHndCount = [uint32]0; SecHandle = [byte[]](0); AttributeName = $name; AttributeValue = $value } -OperationTimeoutSec 20 -ErrorAction Stop
+        if ($r.Status -ne 0) { throw "$name was refused ($($r.Status))" }
+    }
+    [bool] Apply([int]$limit, [int]$start) {
+        try {
+            if ($limit -ge 100) { $this.Change('EnumerationAttribute', 'PrimaryBattChargeCfg', 'Adaptive'); return $this.ReadLimit() -eq 100 }
+            if ($limit -lt 55 -or $start -lt 50 -or $start -gt $limit - 5) { return $false }
+            # The start level must stay under the stop level at every step.
+            $order = 'CustomChargeStart', 'CustomChargeStop'
+            if ($limit -gt [int]$this.Setting('IntegerAttribute', 'CustomChargeStop').CurrentValue) { $order = 'CustomChargeStop', 'CustomChargeStart' }
+            foreach ($name in $order) { $this.Change('IntegerAttribute', $name, $(if ($name -eq 'CustomChargeStop') { "$limit" } else { "$start" })) }
+            $this.Change('EnumerationAttribute', 'PrimaryBattChargeCfg', 'Custom')
+        } catch { return $false }
+        return $this.ReadLimit() -eq $limit
+    }
+}
+
+function Get-Laptop {
+    $maker = ''
+    # Right after Windows starts this can fail for a moment.
+    for ($i = 0; $i -lt 5 -and -not $maker; $i++) {
+        try { $maker = [string](Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 10 -ErrorAction Stop).Manufacturer } catch { Start-Sleep -Seconds 2 }
+    }
+    if ($maker -match '^ASUS') { return [AsusLaptop]::new() }
+    if ($maker -match '^Acer') { return [AcerLaptop]::new() }
+    if ($maker -match '^Dell') { return [DellLaptop]::new() }
+    [HpLaptop]::new()   # checks its mainboard before every first command, so other brands stay untouched
 }
 
 function Read-Battery {

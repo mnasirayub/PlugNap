@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PlugNap
+Comment=Stops charging at the level you choose, so the battery lasts longer
+Exec=/usr/bin/plugnap-window
+Icon=io.github.mnasirayub.PlugNap
+Categories=Settings;HardwareSettings;
+Keywords=battery;charge;limit;health;

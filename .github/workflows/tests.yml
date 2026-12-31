@@ -1,0 +1,48 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tests
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy RemoteSigned -File tests\Tests.ps1
+
+  ubuntu:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tests
+        run: python3 tests/test_linux.py
+      - name: Install packages
+        run: sudo apt-get update -q && sudo apt-get install -yq python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 xvfb shellcheck desktop-file-utils libxml2-utils
+      - name: Check scripts and settings files
+        run: |
+          shellcheck linux/install.sh linux/uninstall.sh linux/plugnap linux/plugnap-window
+          desktop-file-validate linux/*.desktop
+          xmllint --noout --nonet linux/*.policy
+      - name: Window
+        run: GSK_RENDERER=cairo xvfb-run -a /usr/bin/python3 tests/check_window.py window.png
+      - name: Install, run and remove
+        run: |
+          if sudo ./linux/install.sh; then echo "::error::installed on a machine without a charge limit"; exit 1; fi
+          sudo ./linux/install.sh --force
+          systemd-analyze verify /etc/systemd/system/plugnap.service /etc/systemd/system/plugnap.timer
+          systemctl is-active plugnap.timer
+          plugnap status
+          sudo /usr/lib/plugnap/uninstall.sh
+          for f in /usr/bin/plugnap /usr/lib/plugnap /etc/systemd/system/plugnap.service /etc/plugnap.json; do test ! -e "$f"; done

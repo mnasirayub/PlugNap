@@ -1,0 +1,19 @@
+[Unit]
+Description=Set the battery charge limit
+After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/plugnap apply
+# 1 means that this laptop refused; the message is in the journal.
+SuccessExitStatus=1
+StateDirectory=plugnap
+ReadWritePaths=/run
+ProtectSystem=strict
+ProtectHome=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target

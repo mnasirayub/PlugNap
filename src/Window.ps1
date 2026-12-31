@@ -125,16 +125,18 @@ function New-Window($c) {
 
     <DockPanel Margin="0,10,0,10">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Border Width="5" Height="16" CornerRadius="2.5" Background="$($c.Stop)" Margin="0,1,8,0"/><TextBlock Text="Stop at "/><TextBlock x:Name="LimitText" FontWeight="SemiBold"/></StackPanel>
-      <StackPanel Orientation="Horizontal"><Border Width="5" Height="16" CornerRadius="2.5" Background="$($c.Ink)" Margin="0,1,8,0"/><TextBlock Text="Start at "/><TextBlock x:Name="StartText" FontWeight="SemiBold"/></StackPanel>
+      <StackPanel x:Name="StartRow" Orientation="Horizontal"><Border Width="5" Height="16" CornerRadius="2.5" Background="$($c.Ink)" Margin="0,1,8,0"/><TextBlock Text="Start at "/><TextBlock x:Name="StartText" FontWeight="SemiBold"/></StackPanel>
     </DockPanel>
-    <UniformGrid Columns="3" Margin="-4,0">
+    <UniformGrid x:Name="Presets" Columns="3" Margin="-4,0,-4,16">
 $(& $preset 80 'leaf' 'Longest life')$(& $preset 95 'shield' 'Everyday')$(& $preset 100 'battery-full' 'Full')
     </UniformGrid>
-    <DockPanel Margin="0,16,0,0">
+    <StackPanel x:Name="BatteryRow">
+    <DockPanel>
       <CheckBox x:Name="UseBattery" Style="{StaticResource Switch}" DockPanel.Dock="Right" AutomationProperties.Name="Use the battery down to the start level"/>
       <TextBlock Text="Use the battery down to the start level" VerticalAlignment="Center" TextWrapping="Wrap"/>
     </DockPanel>
     <TextBlock Text="Adds charge cycles. Off is gentler on the battery." Foreground="$($c.Soft)" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,18"/>
+    </StackPanel>
 
     <DockPanel><TextBlock x:Name="Health" DockPanel.Dock="Right"/><Border DockPanel.Dock="Left" Padding="0,0,10,0">$(& $icon 'heart' $c.Soft)</Border><TextBlock Text="Battery health" Foreground="$($c.Soft)"/></DockPanel>
     <DockPanel Margin="0,10,0,18"><TextBlock x:Name="Cycles" DockPanel.Dock="Right"/><Border DockPanel.Dock="Left" Padding="0,0,10,0">$(& $icon 'cycles' $c.Soft)</Border><TextBlock Text="Charge cycles" Foreground="$($c.Soft)"/></DockPanel>
@@ -144,7 +146,7 @@ $(& $preset 80 'leaf' 'Longest life')$(& $preset 95 'shield' 'Everyday')$(& $pre
 "@
     $w = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
     $script:ui = @{ Window = $w; Theme = $c; FillTo = -1 }
-    foreach ($n in 'Enabled', 'Percent', 'StatusIcon', 'Status', 'Cell', 'Fill', 'Sweep', 'Blocked', 'Limit', 'LimitText', 'Start', 'StartText', 'P80', 'P95', 'P100', 'I80', 'I95', 'I100', 'UseBattery', 'Health', 'Cycles', 'FullOnce', 'FullOnceText') { $ui[$n] = $w.FindName($n) }
+    foreach ($n in 'Enabled', 'Percent', 'StatusIcon', 'Status', 'Cell', 'Fill', 'Sweep', 'Blocked', 'Limit', 'LimitText', 'Start', 'StartText', 'P80', 'P95', 'P100', 'I80', 'I95', 'I100', 'Presets', 'StartRow', 'BatteryRow', 'UseBattery', 'Health', 'Cycles', 'FullOnce', 'FullOnceText') { $ui[$n] = $w.FindName($n) }
     $script:gliding = $false; $script:glideTo = @{}; $script:placed = $false
     $w
 }
@@ -221,6 +223,14 @@ function Update-Window($Battery, $Status, [int]$DesignMwh, [int]$CycleCount) {
         foreach ($n in 'Enabled', 'UseBattery', 'Limit', 'Start', 'P80', 'P95', 'P100', 'FullOnce') { $ui[$n].IsEnabled = $ready }
         foreach ($n in 'Limit', 'Start', 'Blocked') { $ui[$n].Visibility = $(if ($ready) { 'Visible' } else { 'Hidden' }) }
         if ($ready) {
+            # Show only what this laptop can do.
+            $script:levels = @(if ($Status.Control -match '\d') { $Status.Control.Split(',') | ForEach-Object { [int]$_ } })
+            $script:lowest = $(if ($Status.Control -eq 'range') { 50 } else { 20 })
+            $ui.BatteryRow.Visibility = $(if ($Status.Control -eq 'switch') { 'Visible' } else { 'Collapsed' })
+            $ui.StartRow.Visibility = $(if ($levels) { 'Collapsed' } else { 'Visible' })
+            if ($levels) { $ui.Start.Visibility = 'Hidden' }
+            $ui.P95.Visibility = $(if ($levels -and 95 -notin $levels) { 'Collapsed' } else { 'Visible' })
+            $ui.Presets.Columns = $(if ($ui.P95.Visibility -eq 'Visible') { 3 } else { 2 })
             $ui.Enabled.IsChecked = $Status.Enabled; $ui.UseBattery.IsChecked = $Status.UseBattery
             if (-not $script:pending) { $script:gap = $Status.Limit - $Status.Start; Move-Markers $Status.Limit $Status.Start; Show-Levels $Status.Limit $Status.Start }
         }
@@ -237,10 +247,11 @@ if ($RenderTo) {
     $script:detailed = $true
     $b = New-Battery; $b.Present = $true; $b.OnAc = $true; $b.FullMwh = 60445
     $shots = @(
-        @{ Name = 'light'; Theme = $light; Percent = 83; Charging = $true; Reply = 'OK limit=95 start=90 enabled=1 usebattery=0 fullonce=0 state=Normal percent=50 ac=1 charging=1' }
-        @{ Name = 'dark'; Theme = $dark; Percent = 80; Charging = $false; Reply = 'OK limit=80 start=60 enabled=1 usebattery=0 fullonce=0 state=Holding percent=50 ac=1 charging=1' }
-        @{ Name = 'battery'; Theme = $dark; Percent = 74; Charging = $false; Reply = 'OK limit=80 start=60 enabled=1 usebattery=1 fullonce=0 state=Draining percent=50 ac=1 charging=1' }
-        @{ Name = 'fault'; Theme = $light; Percent = 97; Charging = $true; Reply = 'OK limit=95 start=90 enabled=1 usebattery=0 fullonce=0 state=Fault percent=50 ac=1 charging=1' }
+        @{ Name = 'light'; Theme = $light; Percent = 83; Charging = $true; Reply = 'OK limit=95 start=90 enabled=1 usebattery=0 fullonce=0 state=Normal percent=50 ac=1 charging=1 control=switch' }
+        @{ Name = 'dark'; Theme = $dark; Percent = 80; Charging = $false; Reply = 'OK limit=80 start=60 enabled=1 usebattery=0 fullonce=0 state=Holding percent=50 ac=1 charging=1 control=switch' }
+        @{ Name = 'battery'; Theme = $dark; Percent = 74; Charging = $false; Reply = 'OK limit=80 start=60 enabled=1 usebattery=1 fullonce=0 state=Draining percent=50 ac=1 charging=1 control=switch' }
+        @{ Name = 'fault'; Theme = $light; Percent = 97; Charging = $true; Reply = 'OK limit=95 start=90 enabled=1 usebattery=0 fullonce=0 state=Fault percent=50 ac=1 charging=1 control=switch' }
+        @{ Name = 'levels'; Theme = $light; Percent = 80; Charging = $false; Reply = 'OK limit=80 start=75 enabled=1 usebattery=0 fullonce=0 state=Holding percent=50 ac=1 charging=1 control=60,80,100' }
         @{ Name = 'stopped'; Theme = $dark; Percent = 41; Charging = $true; Reply = '' })
     foreach ($s in $shots) {
         $w = New-Window $s.Theme
@@ -288,16 +299,17 @@ function Show-Window {
         Show-Blocked $ui.Limit.Value
         if ($script:updating -or $script:gliding) { return }
         $v = [int][Math]::Max(50, [Math]::Round($ui.Limit.Value))
+        if ($levels) { $v = @($levels | Sort-Object { [Math]::Abs($_ - $v) })[0] } elseif ($lowest -eq 50) { $v = [Math]::Max(55, $v) }
         if ($ui.Limit.Value -ne $v) { $ui.Limit.Value = $v; return }
         # The start marker follows, keeping its distance.
-        $start = [Math]::Max(20, $v - $script:gap)
+        $start = [Math]::Max($lowest, $v - $script:gap)
         $script:updating = $true; try { $ui.Start.Value = $start } finally { $script:updating = $false }
         $script:pending = "LIMIT $v"; Show-Levels $v $start; $debounce.Stop(); $debounce.Start()
     })
     $ui.Start.Add_ValueChanged({
         if ($script:updating -or $script:gliding) { return }
         $limit = [int]$ui.Limit.Value
-        $v = [int][Math]::Min($limit - 5, [Math]::Max(20, [Math]::Round($ui.Start.Value)))
+        $v = [int][Math]::Min($limit - 5, [Math]::Max($lowest, [Math]::Round($ui.Start.Value)))
         if ($ui.Start.Value -ne $v) { $ui.Start.Value = $v; return }
         # A limit still waiting to be saved goes first, or the guard would judge this against the old one.
         if ($script:pending -like 'LIMIT*') { $null = Send-Request $script:pending }

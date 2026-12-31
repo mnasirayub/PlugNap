@@ -17,7 +17,7 @@ Read-back byte 0: 0/1/2 not inhibited, 3/4/5 inhibited. Inhibit took charging fr
 
 ## Safety rules
 - Only the normal, inhibit and opt-in run-from-battery payloads exist in the code. No hold or ship-mode command.
-- Commands are sent only on mainboards the app was tested on (8E5C).
+- HP commands are sent only on listed mainboards: 8E5C (tested here), 8C15, 8C17 and 8E3B (from the Linux hp-wmi driver).
 - Never write unless the firmware answered a read with rc 0 and a known mode.
 - Unknown battery state, disabled limit, service stop and uninstall all mean normal charging.
 - Every inhibit is verified against real charging; persistent failure shows "unplug the charger".
@@ -33,11 +33,22 @@ the earlier "no discharge command" rule. Tested on this laptop for 24 s: Windows
 battery, and normal charging returned in 6 s. It needs a call from the tray icon every 25 s, so it ends when the
 laptop sleeps, the user signs out or the icon closes; a restarted guard always clears it.
 
+## More laptops
+ASUS, Acer and Dell keep the limit in their firmware, so `LimitGuard` only sets and checks it. Sources: Linux asus-wmi and
+G-Helper (ASUS), the kernel's acer-wmi-battery documentation (Acer), Linux dell-wmi-sysman and dell-laptop (Dell).
+Left out on Windows: Lenovo, LG, Samsung, MSI and Surface (no confirmed script interface), Huawei (needs a guess between two
+command formats) and HP's Battery Health Manager (no confirmed fixed level).
+
+## Ubuntu
+Plain kernel files under `/sys`: charge thresholds, else the `Long_Life` charge type, else Lenovo's conservation mode.
+A systemd service sets the limit at startup and after sleep; a timer checks it every five minutes. A level that the laptop
+rounds is written once, not again and again. The first settings are saved and come back when it is removed.
+
 ## Approaches
 1. C#/.NET Framework, built into Windows: tiny, nothing to install. **Chosen at first; replaced, see above.** Ubuntu is separate code.
 2. Rust: shared code, but new toolchain and more work.
 3. Existing third-party tool: immediate, but unofficial and not the owner's design.
 
 ## Non-goals / limits
-- Other laptop brands; Ubuntu is a later phase and needs testing on Ubuntu.
+- HP laptops on Ubuntu: mainline Linux has no charge limit for Victus and Omen.
 - Limiting while shut down or asleep is not promised until tested.
