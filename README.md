@@ -1,11 +1,18 @@
-# Battery Guard
+![PlugNap logo](src/app.png)
 
-Stops your laptop's battery from charging past a limit you choose (95% by default), and shows charge, health and
-charge cycles. Built for the HP Victus 15 (board 8E5C) on Windows 11.
+# PlugNap
+
+**Stay plugged in. Let your battery nap.**
+
+PlugNap is a small Windows app that makes laptop batteries last longer. It stops charging at the level you choose, runs
+the laptop from the charger while the battery rests, and starts charging again only when needed. It also shows battery
+health and charge cycles.
+
+Tested on the HP Victus 15 (board 8E5C) with Windows 11. Other models are not supported yet.
 
 ## Install
 Double-click `Install.cmd` and answer **Yes** to the administrator prompt. The icon appears near the clock.
-Remove it from Windows Settings > Apps > Installed apps > Battery Guard; charging goes back to normal.
+Remove it from Windows Settings > Apps > Installed apps > PlugNap; charging goes back to normal.
 
 ## Use
 - Click the icon, then pick 80, 95 or 100%, or drag the two markers on the battery.
@@ -15,7 +22,7 @@ Remove it from Windows Settings > Apps > Installed apps > Battery Guard; chargin
   connected. Windows then shows "on battery" and may slow down or dim the screen. It adds charge cycles.
   It pauses during sleep, sign-out and shutdown, and when the icon near the clock is closed.
 - "Charge to 100% once" is for a day away from the charger; the limit comes back by itself.
-- Closing the window or hiding the icon does not stop the limit. "Limit on" turns it off.
+- Closing the window or hiding the icon does not stop the limit. The "Limit" switch turns it off.
 
 ## How it stays safe
 - It sends only three firmware commands: normal charging, pause charging and run from battery (only if you turn that
@@ -35,5 +42,5 @@ Icons: [Solar](https://icon-sets.iconify.design/solar/) by 480 Design,
 
 ## Files
 `src/Core.ps1` decisions, `src/Hardware.ps1` firmware and battery, `src/Guard.ps1` background process,
-`src/Tray.ps1` icon, `src/Window.ps1` window (runs only while open). The log is `C:\Program Files\BatteryGuard\guard.log`.
+`src/Tray.ps1` icon, `src/Window.ps1` window (runs only while open). The log is `C:\Program Files\PlugNap\guard.log`.
 Run the tests with `powershell -ExecutionPolicy RemoteSigned -File tests\Tests.ps1`.

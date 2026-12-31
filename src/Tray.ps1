@@ -2,9 +2,9 @@
 param([switch]$Show)
 $ErrorActionPreference = 'Stop'
 $first = $false
-$mutex = New-Object Threading.Mutex $true, 'Local\BatteryGuard.Tray', ([ref]$first)
-$showEvent = New-Object Threading.EventWaitHandle $false, 'AutoReset', 'Local\BatteryGuard.Show'
-$quitEvent = New-Object Threading.EventWaitHandle $false, 'AutoReset', 'Local\BatteryGuard.Quit'
+$mutex = New-Object Threading.Mutex $true, 'Local\PlugNap.Tray', ([ref]$first)
+$showEvent = New-Object Threading.EventWaitHandle $false, 'AutoReset', 'Local\PlugNap.Show'
+$quitEvent = New-Object Threading.EventWaitHandle $false, 'AutoReset', 'Local\PlugNap.Quit'
 if (-not $first) { if ($Show) { $null = $showEvent.Set() }; exit }
 $null = $quitEvent.Reset()
 

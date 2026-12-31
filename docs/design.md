@@ -1,4 +1,4 @@
-# Battery Guard: design (approved 2026-12-31)
+# PlugNap: design (approved 2026-12-31)
 
 **Why:** the owner's laptop stays on the charger; charging must really stop at a limit so the battery is not
 held full. Small, fast, professional, and never harmful.

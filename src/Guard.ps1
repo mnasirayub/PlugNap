@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Core.ps1"
 . "$PSScriptRoot\Hardware.ps1"
 
-$key = 'HKLM:\SOFTWARE\BatteryGuard'
+$key = 'HKLM:\SOFTWARE\PlugNap'
 $logFile = "$PSScriptRoot\guard.log"
 
 class RegistryStore {
@@ -39,7 +39,7 @@ function New-Pipe {
         $sid = New-Object System.Security.Principal.SecurityIdentifier $rule[0]
         $security.AddAccessRule((New-Object System.IO.Pipes.PipeAccessRule $sid, $rule[1], $rule[2]))
     }
-    New-Object System.IO.Pipes.NamedPipeServerStream 'BatteryGuard', 'InOut', 1, 'Byte', 'Asynchronous', 256, 256, $security
+    New-Object System.IO.Pipes.NamedPipeServerStream 'PlugNap', 'InOut', 1, 'Byte', 'Asynchronous', 256, 256, $security
 }
 
 # One short request per connection. A silent or oversized client is dropped after a second.

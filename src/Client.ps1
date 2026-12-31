@@ -1,7 +1,7 @@
 # Shared by the tray icon and the window: both only send short requests to the background guard.
 
 function Send-Request([string]$Line) {
-    $pipe = New-Object System.IO.Pipes.NamedPipeClientStream '.', 'BatteryGuard', 'InOut', 'Asynchronous'
+    $pipe = New-Object System.IO.Pipes.NamedPipeClientStream '.', 'PlugNap', 'InOut', 'Asynchronous'
     try {
         $pipe.Connect(400)
         $bytes = [Text.Encoding]::ASCII.GetBytes("$Line`n")

@@ -227,7 +227,7 @@ function Get-StatusLook($Battery, $Status) {
 }
 
 function Get-StatusText($Battery, $Status) {
-    if ($null -eq $Status) { return 'The limit is not running. Restart the laptop or reinstall Battery Guard.' }
+    if ($null -eq $Status) { return 'The limit is not running. Restart the laptop or reinstall PlugNap.' }
     if (-not $Battery.Present) { return 'No battery found.' }
     if ($Status.State -eq 'Unsupported') { return 'This laptop does not let apps stop charging. Unplug the charger at {0}%.' -f $Status.Limit }
     if ($Status.State -eq 'Draining') { return 'Running on the battery. Charging starts at {0}%.' -f $Status.Start }

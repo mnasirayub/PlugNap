@@ -1,10 +1,10 @@
 # Windows notifications under the app's own name and icon.
-$noticeApp = 'BatteryGuard'
+$noticeApp = 'PlugNap'
 
 function Register-Notice {
     $key = "HKCU:\Software\Classes\AppUserModelId\$noticeApp"
     if (-not (Test-Path $key)) { $null = New-Item $key -Force }
-    Set-ItemProperty $key DisplayName 'Battery Guard'
+    Set-ItemProperty $key DisplayName 'PlugNap'
     Set-ItemProperty $key IconUri "$PSScriptRoot\app.png"
 }
 

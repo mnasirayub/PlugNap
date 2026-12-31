@@ -26,7 +26,7 @@ function New-Window($c) {
 "@ }
     [xml]$xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Battery Guard" Width="372" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
+        Title="PlugNap" Width="372" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
         AllowsTransparency="True" Background="Transparent" Foreground="$($c.Ink)"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" UseLayoutRounding="True">
   <Window.Resources>
@@ -259,7 +259,7 @@ if ($RenderTo) {
     exit
 }
 
-$designMwh = [int](Get-ItemProperty 'HKLM:\SOFTWARE\BatteryGuard' -ErrorAction SilentlyContinue).DesignMwh
+$designMwh = [int](Get-ItemProperty 'HKLM:\SOFTWARE\PlugNap' -ErrorAction SilentlyContinue).DesignMwh
 $cycleCount = 0; $script:detailed = $RenderTo -ne ''
 $script:pending = ''; $script:gap = 5; $script:updating = $false; $script:closing = $false; $script:ui = $null
 
