@@ -49,7 +49,7 @@ $link.Save()
 $entry = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PlugNap'
 $null = New-Item $entry -Force
 Set-ItemProperty $entry DisplayName 'PlugNap'
-Set-ItemProperty $entry DisplayVersion '1.2.0'
+Set-ItemProperty $entry DisplayVersion '1.3.0'
 Set-ItemProperty $entry Comments 'Stops charging at the level you choose, so the battery lasts longer.'
 Set-ItemProperty $entry DisplayIcon "$target\app.ico"
 Set-ItemProperty $entry UninstallString ('"{0}" -NoProfile -ExecutionPolicy RemoteSigned -File "{1}\Uninstall.ps1"' -f $psExe, $target)

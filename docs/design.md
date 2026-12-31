@@ -36,7 +36,10 @@ laptop sleeps, the user signs out or the icon closes; a restarted guard always c
 ## More laptops
 ASUS, Acer and Dell keep the limit in their firmware, so `LimitGuard` only sets and checks it. Sources: Linux asus-wmi and
 G-Helper (ASUS), the kernel's acer-wmi-battery documentation (Acer), Linux dell-wmi-sysman and dell-laptop (Dell).
-Left out on Windows: Lenovo, LG, Samsung, MSI and Surface (no confirmed script interface), Huawei (needs a guess between two
+ThinkPads have no script interface, so a small helper calls Lenovo's own driver `IBMPmDrv`. The call numbers are the same in
+five independent tools (wesmar/lbm, leozhaozheng/thinkpad-battery-control, Snicertenu/ThinkCharge, satriazoid/Cutoff,
+pavel0887-sys/BatteryLimit), and the payloads match Linux thinkpad_acpi. Every level is read back after writing.
+Left out on Windows: other Lenovo laptops, LG, Samsung, MSI and Surface (no confirmed script interface), Huawei (needs a guess between two
 command formats) and HP's Battery Health Manager (no confirmed fixed level).
 
 ## Ubuntu

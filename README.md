@@ -43,6 +43,7 @@ laptop can do.
 |---|---|---|
 | HP Victus 15-fa2xxx (board 8E5C) | 50 to 100%, with a start level | Tested on the real laptop |
 | HP Spectre x360 14 (8C15) and 16 (8C17), OmniBook 7 14 (8E3B) | 50 to 100%, with a start level | Not tested yet |
+| Lenovo ThinkPad with Lenovo's power driver (IBMPmDrv) | 55 to 100%, with a start level from 50% | Not tested yet |
 | Dell business models with BIOS charge settings | 55 to 100%, with a start level from 50% | Not tested yet |
 | ASUS | 60, 80 or 100% | Not tested yet |
 | Acer with battery health mode | 80 or 100% | Not tested yet |
@@ -146,8 +147,10 @@ so they need no administrator rights. On Ubuntu each change asks for your passwo
 ## Known limits
 
 - On HP laptops the limit has not been tested while the laptop is asleep or shut down.
-- Do not use it together with another tool that sets the limit, such as MyASUS, Dell Power Manager or TLP. On Ubuntu,
+- Do not use it together with another tool that sets the limit, such as Lenovo Vantage, MyASUS,
+  Dell Power Manager or TLP. On Ubuntu,
   PlugNap tells you about TLP and Ubuntu's own battery setting.
+- On ThinkPads with two batteries, the Windows version limits only the first one.
 - Ubuntu has a window and commands, but no icon in the top bar.
 
 ## Development

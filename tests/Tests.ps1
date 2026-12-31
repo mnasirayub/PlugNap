@@ -1,6 +1,8 @@
 param([string]$Core = "$PSScriptRoot\..\src\Core.ps1")
 $ErrorActionPreference = 'Stop'
 . $Core
+. "$(Split-Path $Core)\Hardware.ps1"
+. "$PSScriptRoot\ThinkPad.ps1"
 
 class FakeLaptop {
     [string]$Kind = 'switch'; $B; [string]$Mode = 'Normal'; [bool]$Supported = $true; [bool]$IgnoresInhibit; [bool]$RejectsWrites; [bool]$BatteryFails; [bool]$Plugged = $true; [bool]$RejectsDrain; [int]$Drains
@@ -193,6 +195,18 @@ $tests['firmware limit: uninstall removes it'] = {
     Use-Limit; $hw.Set = 80; Eq $true (Restore-Limit $hw $true 0); Eq 100 $hw.Set
     $hw.Set = 80; $hw.Refuses = $true; Eq $false (Restore-Limit $hw $true 0); $hw.Works = $false; Eq $true (Restore-Limit $hw $false 0) }
 $tests['pausing laptops report the switch'] = { Eq switch (ConvertFrom-Status (Invoke-Request 'STATUS' $g)).Control }
+$tests['ThinkPad: sets both levels'] = {
+    $t = [FakeThinkPad]::new(); Eq $true $t.Ready(); Eq 100 $t.ReadLimit(); Eq $true $t.Apply(80, 75); Eq 80 $t.ReadLimit(); Eq 'mode:101 stop:150 start:14B' ($t.Log -join ' ') }
+$tests['ThinkPad: start stays below stop at every step'] = { $t = [FakeThinkPad]::new(); foreach ($l in (95, 90), (60, 50), (99, 94), (55, 50)) { Eq $true $t.Apply($l[0], $l[1]) }; Eq $false $t.Broken; Eq 55 $t.High }
+$tests['ThinkPad: 100 goes back to automatic charging'] = { $t = [FakeThinkPad]::new(); $null = $t.Apply(80, 75); $t.Log.Clear(); Eq $true $t.Apply(100, 95); Eq 100 $t.ReadLimit(); Eq 'stop:100 start:100 mode:0' ($t.Log -join ' ') }
+$tests['ThinkPad: nothing is written without driver or support'] = {
+    $t = [FakeThinkPad]::new(); $t.Missing = $true; Eq $false $t.Ready(); Eq $false $t.Apply(80, 75)
+    $t = [FakeThinkPad]::new(); $t.NoSupportBit = $true; Eq $false $t.Ready(); Eq $false $t.Apply(80, 75); Eq 0 $t.Log.Count }
+$tests['ThinkPad: an ignored level is a failure'] = { $t = [FakeThinkPad]::new(); $t.Ignores = $true; Eq $false $t.Apply(80, 75) }
+$tests['ThinkPad: impossible levels are never sent'] = { $t = [FakeThinkPad]::new(); foreach ($l in (80, 78), (40, 30), (101, 50), (80, -1)) { Eq $false $t.Apply($l[0], $l[1]) }; Eq 0 $t.Log.Count }
+$tests['laptop maker decides the interface'] = {
+    foreach ($m in ('LENOVO', 'ThinkPad T14 Gen 3', 'ThinkPadLaptop'), ('LENOVO', 'IdeaPad 5', 'HpLaptop'), ('ASUSTeK COMPUTER INC.', '', 'AsusLaptop'), ('Acer', '', 'AcerLaptop'), ('Dell Inc.', '', 'DellLaptop'), ('HP', 'ThinkPad', 'HpLaptop'), ('', '', 'HpLaptop')) { Eq $m[2] (Select-Laptop $m[0] $m[1]).GetType().Name } }
+$tests['ThinkPad: the driver helper compiles'] = { Initialize-ThinkPadDriver; Eq $true ($null -ne ('PlugNap.ThinkPadDriver' -as [type])) }
 $fail = 0
 foreach ($t in $tests.GetEnumerator()) {
     try { $script:hw = [FakeLaptop]::new(); $script:store = [MemoryStore]::new(); $script:now = 1000000; Start-Guard; . $t.Value }

@@ -147,16 +147,105 @@ class DellLaptop : LimitLaptop {
     }
 }
 
+# ThinkPad: Lenovo's own power driver (IBMPmDrv), which passes these calls to the same firmware methods that Linux
+# thinkpad_acpi uses: BCTG, BCCS, BCSG and BCSS. Five independent open-source tools use the same numbers.
+# Battery 1 only. In every answer bit 31 means refused; in the two read calls bit 8 means supported.
+class ThinkPadLaptop : LimitLaptop {
+    hidden [uint32]$ModeCall = 0x22261C
+    hidden [uint32]$ReadStart = 0x22262C; hidden [uint32]$WriteStart = 0x222630
+    hidden [uint32]$ReadStop = 0x222634; hidden [uint32]$WriteStop = 0x222638
+
+    [uint32] Send([uint32]$code, [uint32]$payload) { return Invoke-ThinkPadDriver $code $payload }
+
+    hidden [int] Level([uint32]$code) {
+        $answer = $this.Send($code, 1)
+        if (-not ($answer -band 0x100)) { throw 'This ThinkPad has no charge levels' }
+        return [int]($answer -band 0xFF)
+    }
+    hidden [void] SetLevel([uint32]$write, [uint32]$read, [int]$value) {
+        $null = $this.Send($write, [uint32](0x100 -bor $value))
+        if ($this.Level($read) -eq $value) { return }
+        Start-Sleep -Milliseconds 500
+        if ($this.Level($read) -ne $value) { throw 'The level was ignored' }
+    }
+    [bool] Ready() { try { $null = $this.Level($this.ReadStart); $null = $this.Level($this.ReadStop); return $true } catch { return $false } }
+    [int] ReadLimit() {
+        try { $stop = $this.Level($this.ReadStop) } catch { return -1 }
+        if ($stop -eq 0) { return 100 }   # 0 means no level
+        return $stop
+    }
+    [bool] Apply([int]$limit, [int]$start) {
+        if ($limit -gt 100 -or $limit -lt 55 -or $start -lt 50 -or $start -gt $limit - 5) { return $false }
+        try {
+            $low = $this.Level($this.ReadStart); $null = $this.Level($this.ReadStop)
+            if ($limit -eq 100) {
+                # Clear both levels first, or the firmware keeps the old stop level.
+                $this.SetLevel($this.WriteStop, $this.ReadStop, 0)
+                $this.SetLevel($this.WriteStart, $this.ReadStart, 0)
+                $null = $this.Send($this.ModeCall, 0)
+                return $true
+            }
+            $null = $this.Send($this.ModeCall, 0x101)
+            # The start level must stay under the stop level at every step.
+            if ($limit -le $low) { $this.SetLevel($this.WriteStart, $this.ReadStart, $start); $this.SetLevel($this.WriteStop, $this.ReadStop, $limit) }
+            else { $this.SetLevel($this.WriteStop, $this.ReadStop, $limit); $this.SetLevel($this.WriteStart, $this.ReadStart, $start) }
+            return $true
+        } catch { return $false }
+    }
+}
+
+# Windows offers no script command for talking to a driver, so ThinkPads need this small helper. It is compiled only there.
+# Smart App Control can block it; PlugNap then reports the laptop as unsupported.
+function Initialize-ThinkPadDriver {
+    if ('PlugNap.ThinkPadDriver' -as [type]) { return }
+    Add-Type -ErrorAction Stop -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+namespace PlugNap {
+    public static class ThinkPadDriver {
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool DeviceIoControl(SafeFileHandle device, uint code, ref uint input, uint inputSize, out uint output, uint outputSize, out uint returned, IntPtr overlapped);
+
+        public static uint Send(uint code, uint payload) {
+            using (SafeFileHandle device = CreateFileW(@"\\.\IBMPmDrv", 0x80000000, 1, IntPtr.Zero, 3, 0, IntPtr.Zero)) {
+                if (device.IsInvalid) throw new Win32Exception();
+                uint output, returned;
+                if (!DeviceIoControl(device, code, ref payload, 4, out output, 4, out returned, IntPtr.Zero)) throw new Win32Exception();
+                if (returned != 4 || (output & 0x80000000) != 0) throw new InvalidOperationException("The ThinkPad firmware refused the request.");
+                return output;
+            }
+        }
+    }
+}
+'@
+}
+function Invoke-ThinkPadDriver([uint32]$Code, [uint32]$Payload) {
+    Initialize-ThinkPadDriver
+    ('PlugNap.ThinkPadDriver' -as [type])::Send($Code, $Payload)
+}
+
+function Select-Laptop([string]$Maker, [string]$Family) {
+    if ($Maker -match '^ASUS') { return [AsusLaptop]::new() }
+    if ($Maker -match '^Acer') { return [AcerLaptop]::new() }
+    if ($Maker -match '^Dell') { return [DellLaptop]::new() }
+    if ($Maker -match '^Lenovo' -and $Family -match '^ThinkPad') { return [ThinkPadLaptop]::new() }
+    [HpLaptop]::new()   # checks its mainboard before every first command, so other brands stay untouched
+}
+
 function Get-Laptop {
-    $maker = ''
+    $maker = ''; $family = ''
     # Right after Windows starts this can fail for a moment.
     for ($i = 0; $i -lt 5 -and -not $maker; $i++) {
-        try { $maker = [string](Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 10 -ErrorAction Stop).Manufacturer } catch { Start-Sleep -Seconds 2 }
+        try {
+            $family = [string](Get-CimInstance Win32_ComputerSystemProduct -OperationTimeoutSec 10 -ErrorAction Stop).Version
+            $maker = [string](Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 10 -ErrorAction Stop).Manufacturer
+        } catch { Start-Sleep -Seconds 2 }
     }
-    if ($maker -match '^ASUS') { return [AsusLaptop]::new() }
-    if ($maker -match '^Acer') { return [AcerLaptop]::new() }
-    if ($maker -match '^Dell') { return [DellLaptop]::new() }
-    [HpLaptop]::new()   # checks its mainboard before every first command, so other brands stay untouched
+    Select-Laptop $maker $family
 }
 
 function Read-Battery {
