@@ -17,6 +17,8 @@ A lightweight battery charge limiter for Windows 11 and Ubuntu laptops.
 <img src="docs/images/dark.png" alt="PlugNap in dark mode, holding the battery at 80%" width="300">
 <img src="docs/images/light.png" alt="PlugNap in light mode, charging up to 95%" width="300">
 
+<img src="docs/images/ubuntu.png" alt="PlugNap on Ubuntu, holding the battery at 80%" width="300">
+
 </div>
 
 ## Why PlugNap
