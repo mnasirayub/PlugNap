@@ -6,18 +6,23 @@
 
 **Stay plugged in. Let your battery nap.**
 
-A lightweight battery charge limiter for Windows 11 and Ubuntu laptops.
+A lightweight battery charge limiter for laptops with Windows 11 or Ubuntu.
+Works with HP, Lenovo ThinkPad, Dell, ASUS and Acer models that have a charge limit, and more on Ubuntu.
 
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-1E8E6A)](LICENSE)
 ![Windows 11 and Ubuntu](https://img.shields.io/badge/platform-Windows%2011%20%7C%20Ubuntu-1E8E6A)
 [![Tests](https://github.com/mnasirayub/PlugNap/actions/workflows/tests.yml/badge.svg)](https://github.com/mnasirayub/PlugNap/actions/workflows/tests.yml)
 
-[Install](#install) | [Use](#use) | [Safety](#safety) | [Supported laptops](#supported-laptops)
+[Supported laptops](#supported-laptops) | [Install](#install) | [Use](#use) | [Safety](#safety)
 
 <img src="docs/images/dark.png" alt="PlugNap in dark mode, holding the battery at 80%" width="300">
 <img src="docs/images/light.png" alt="PlugNap in light mode, charging up to 95%" width="300">
 
+*Windows, in dark and light mode*
+
 <img src="docs/images/ubuntu.png" alt="PlugNap on Ubuntu, holding the battery at 80%" width="300">
+
+*Ubuntu*
 
 </div>
 
@@ -31,6 +36,19 @@ charging at the level you choose. The laptop then runs from the charger while th
 - **Full when you need it.** "Charge to 100% once" prepares you for a day out, then the limit comes back.
 - **Battery facts.** See health, capacity and charge cycles at a glance.
 - **Private.** No account, no ads, no tracking and no network access.
+
+## Windows and Ubuntu
+
+| | Windows 11 | Ubuntu 22.04 and later |
+|---|---|---|
+| Charge limit | Yes | Yes |
+| Start level, if the laptop has one | Yes | Yes, with a command |
+| Charge to 100% once | Yes | Yes |
+| Battery health and cycles | Yes | Yes |
+| Window | Yes | Yes |
+| Icon near the clock and notifications | Yes | No |
+| Terminal commands | No | Yes |
+| Starts with the computer | Yes | Yes |
 
 ## Supported laptops
 
@@ -53,9 +71,24 @@ To see your HP board number, run `(Get-CimInstance Win32_BaseBoard).Product` in 
 
 ### Ubuntu 22.04 and later
 
-PlugNap uses the charge limit of the Linux kernel, so it depends on the driver and kernel version. Drivers with a limit
-exist for many ThinkPad, IdeaPad, ASUS, Dell, LG, Samsung, Huawei, MSI, Toshiba and System76 laptops.
-**HP Victus and Omen have no such driver yet,** so there the limit works on Windows only.
+PlugNap uses the charge limit of the Linux kernel, so it depends on the driver and the kernel version. Not every model of
+a brand has one.
+
+| Laptop | Levels | Linux kernel |
+|---|---|---|
+| Lenovo ThinkPad | Stop and start level | 5.9 or later |
+| Dell | Stop and start level | 6.12 or later |
+| Huawei | Stop and start level | 5.5 or later |
+| ASUS | Stop level; some models accept only a few values | 5.4 or later |
+| Samsung Galaxy Book | Stop level | 6.15 or later |
+| MSI, some models | Stop level | 6.4 or later |
+| System76 with open firmware | Stop and start level | 5.16 or later |
+| LG | 80 or 100% | 5.18 or later |
+| Toshiba | 80 or 100% | 6.1 or later |
+| Lenovo IdeaPad | On or off; the laptop chooses the level | 4.14 or later |
+
+To see your kernel version, run `uname -r`. **HP Victus and Omen have no such driver yet,** so there the limit works on
+Windows only.
 
 The Ubuntu version is tested automatically on Ubuntu 22.04 and 24.04 with a simulated battery, not yet on a real laptop.
 
@@ -78,6 +111,9 @@ Answer **Yes** to the administrator prompt. The PlugNap icon appears near the cl
 **Using the ZIP download?** Windows blocks downloaded scripts. Before extracting, right-click the ZIP, choose
 **Properties**, tick **Unblock** and press **OK**. Then extract it and double-click `Install.cmd`.
 
+**ThinkPads** need Lenovo's power driver, which is normally already installed. PlugNap uses a small helper to reach it. If
+Smart App Control blocks that helper, PlugNap can only remind you to unplug.
+
 **To remove it,** open Settings > Apps > Installed apps > PlugNap > Uninstall. Charging goes back to normal.
 
 ### Ubuntu
@@ -91,10 +127,11 @@ sudo ./linux/install.sh
 Open **PlugNap** from your apps, or use the terminal:
 
 ```bash
-plugnap                  # show the battery and the limit
-sudo plugnap set 80      # stop charging at 80%
-sudo plugnap full-once   # charge to 100% one time
-sudo plugnap off         # turn the limit off
+plugnap                          # show the battery and the limit
+sudo plugnap set 80              # stop charging at 80%
+sudo plugnap set 80 --start 60   # and start again at 60%
+sudo plugnap full-once           # charge to 100% one time
+sudo plugnap off                 # turn the limit off
 ```
 
 If your laptop has no charge limit driver, the installer says so and installs nothing.
@@ -137,7 +174,8 @@ so they need no administrator rights. On Ubuntu each change asks for your passwo
 - On HP laptops, commands are sent only on the boards listed above. Other brands are used only if the laptop reports the feature.
 - It checks the result and warns you if charging does not stop. If a laptop refuses the limit, it stops asking.
 - On HP laptops, charging goes back to normal if the battery cannot be read.
-- Uninstalling removes the limit first, and stops if that fails. On Dell laptops with Windows, the charge mode is set to Adaptive.
+- Uninstalling removes the limit first, and stops if that fails. On Windows, Dell laptops then use
+  their Adaptive mode and ThinkPads their automatic mode.
 - It never asks for a BIOS password. Dell laptops with one keep their settings.
 
 > [!IMPORTANT]
@@ -147,15 +185,14 @@ so they need no administrator rights. On Ubuntu each change asks for your passwo
 ## Known limits
 
 - On HP laptops the limit has not been tested while the laptop is asleep or shut down.
-- Do not use it together with another tool that sets the limit, such as Lenovo Vantage, MyASUS,
-  Dell Power Manager or TLP. On Ubuntu,
-  PlugNap tells you about TLP and Ubuntu's own battery setting.
+- Do not use it together with another tool that sets the limit, such as Lenovo Vantage, MyASUS, Dell Power Manager or
+  TLP. On Ubuntu, PlugNap warns you about TLP and Ubuntu's own battery setting.
 - On ThinkPads with two batteries, the Windows version limits only the first one.
-- Ubuntu has a window and commands, but no icon in the top bar.
+- Some laptops stop near 80% by themselves even without a limit. One ThinkPad P14s was reported to do so.
 
 ## Development
 
-Windows uses PowerShell 5.1 and WPF, Ubuntu uses Python 3 and GTK 4. There is nothing to compile.
+Windows uses PowerShell 5.1 and WPF, Ubuntu uses Python 3 and GTK 4. There is nothing to build.
 
 ```bash
 powershell -ExecutionPolicy RemoteSigned -File tests\Tests.ps1   # Windows
