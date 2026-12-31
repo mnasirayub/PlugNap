@@ -238,7 +238,8 @@ if ($RenderTo) {
     $b = New-Battery; $b.Present = $true; $b.OnAc = $true; $b.FullMwh = 60445
     $shots = @(
         @{ Name = 'light'; Theme = $light; Percent = 83; Charging = $true; Reply = 'OK limit=95 start=90 enabled=1 usebattery=0 fullonce=0 state=Normal percent=50 ac=1 charging=1' }
-        @{ Name = 'dark'; Theme = $dark; Percent = 80; Charging = $false; Reply = 'OK limit=80 start=60 enabled=1 usebattery=1 fullonce=0 state=Draining percent=50 ac=1 charging=1' }
+        @{ Name = 'dark'; Theme = $dark; Percent = 80; Charging = $false; Reply = 'OK limit=80 start=60 enabled=1 usebattery=0 fullonce=0 state=Holding percent=50 ac=1 charging=1' }
+        @{ Name = 'battery'; Theme = $dark; Percent = 74; Charging = $false; Reply = 'OK limit=80 start=60 enabled=1 usebattery=1 fullonce=0 state=Draining percent=50 ac=1 charging=1' }
         @{ Name = 'fault'; Theme = $light; Percent = 97; Charging = $true; Reply = 'OK limit=95 start=90 enabled=1 usebattery=0 fullonce=0 state=Fault percent=50 ac=1 charging=1' }
         @{ Name = 'stopped'; Theme = $dark; Percent = 41; Charging = $true; Reply = '' })
     foreach ($s in $shots) {

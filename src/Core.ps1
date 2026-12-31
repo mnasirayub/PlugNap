@@ -239,3 +239,7 @@ function Get-StatusText($Battery, $Status) {
     if ($Battery.Charging) { return 'Charging. Stops at {0}%.' -f $target }
     'Plugged in.'
 }
+
+# Mainboards this was really tested on. Anywhere else no firmware command is sent, not even a read.
+$testedBoards = @('8E5C')
+function Test-Board([string]$Board) { $testedBoards -contains $Board.Trim() }

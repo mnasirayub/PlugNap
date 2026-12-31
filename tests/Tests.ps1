@@ -157,6 +157,9 @@ $tests['battery use: a late "no charger" report is not a failure'] = {
     Eq 1 $hw.Drains; Eq Draining $g.State; $hw.B.OnAc = $false; Go 79; Eq Discharging $hw.Mode }
 $tests['battery use: charger still reported after 30 seconds is a failure'] = { Use-Battery; Go 80, 80; $hw.B.OnAc = $true; Go 80, 80, 80; Eq 2 $hw.Drains }
 $tests['battery use: a late "charger is back" report does not end the pause'] = { Use-Battery; Go 80, 80; $null = Invoke-Request 'REST' $g; $hw.B.OnAc = $false; $script:now += 20000; $g.Tick(); Eq Inhibited $hw.Mode }
+$tests['firmware commands only on tested boards'] = {
+    Eq $true (Test-Board '8E5C'); Eq $true (Test-Board ' 8e5c ')
+    foreach ($b in '8E5D', '8E5C1', '', $null) { Eq $false (Test-Board $b) } }
 $fail = 0
 foreach ($t in $tests.GetEnumerator()) {
     try { $script:hw = [FakeLaptop]::new(); $script:store = [MemoryStore]::new(); $script:now = 1000000; Start-Guard; . $t.Value }

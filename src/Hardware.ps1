@@ -2,8 +2,11 @@
 
 class HpLaptop {
     hidden $Port
+    hidden [string]$Board
 
     hidden [object] Call([uint32]$command, [byte[]]$data, [string]$method) {
+        if (-not $this.Board) { $this.Board = [string](Get-CimInstance Win32_BaseBoard -OperationTimeoutSec 10 -ErrorAction Stop | Select-Object -First 1).Product }
+        if (-not (Test-Board $this.Board)) { throw 'This laptop model has not been tested' }
         if ($null -eq $this.Port) {
             $this.Port = Get-CimInstance -Namespace root/wmi -ClassName hpqBIntM -OperationTimeoutSec 10 -ErrorAction Stop | Select-Object -First 1
             if ($null -eq $this.Port) { throw 'HP firmware interface not found' }

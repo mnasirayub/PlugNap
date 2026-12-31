@@ -16,7 +16,8 @@ Read-back byte 0: 0/1/2 not inhibited, 3/4/5 inhibited. Inhibit took charging fr
 - Work without the window open; start with Windows.
 
 ## Safety rules
-- Only the normal and inhibit payloads exist in the code. No hold, discharge or ship-mode command.
+- Only the normal, inhibit and opt-in run-from-battery payloads exist in the code. No hold or ship-mode command.
+- Commands are sent only on mainboards the app was tested on (8E5C).
 - Never write unless the firmware answered a read with rc 0 and a known mode.
 - Unknown battery state, disabled limit, service stop and uninstall all mean normal charging.
 - Every inhibit is verified against real charging; persistent failure shows "unplug the charger".
